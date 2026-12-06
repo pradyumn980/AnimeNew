@@ -23,6 +23,7 @@ import {
 	Star,
 } from "lucide-react";
 import Loader from "./components/ui/Loader";
+import { getTrendingAnime } from "./services/animeApi";
 
 import {
 	Card,
@@ -46,13 +47,7 @@ export function Home() {
 	} = useInfiniteQuery({
 		queryKey: ["trending-anime"],
 		initialPageParam: 1,
-		queryFn: async ({ pageParam = 1 }) => {
-			const res = await fetch(
-				`https://api.jikan.moe/v4/top/anime?filter=bypopularity&page=${pageParam}`,
-			);
-			if (!res.ok) throw new Error("Failed to fetch trending anime.");
-			return res.json();
-		},
+		queryFn: ({ pageParam = 1 }) => getTrendingAnime(pageParam),
 		getNextPageParam: (lastPage) => {
 			return lastPage.pagination.has_next_page
 				? lastPage.pagination.current_page + 1
@@ -115,11 +110,11 @@ export function Home() {
 		setSynopsisExpanded(false);
 	};
 
-	const handleImageLoad = (malId: number) => {
-		setLoadedImages((prev) => new Set([...prev, malId]));
+	const handleImageLoad = (animeId: number) => {
+		setLoadedImages((prev) => new Set([...prev, animeId]));
 	};
 
-	const formatScore = (score: number) => {
+	const formatScore = (score: number | null) => {
 		return score ? score.toFixed(1) : "N/A";
 	};
 

@@ -5,6 +5,11 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Star } from "lucide-react";
 
 import Loader from "./components/ui/Loader";
+import {
+	type AnimeCharacter,
+	type AnimeRecommendation,
+	getAnimeDetails,
+} from "./services/animeApi";
 
 function formatDate(dateStr: string | null): string {
 	if (!dateStr) return "Unknown";
@@ -19,36 +24,12 @@ function formatDate(dateStr: string | null): string {
 
 // Types
 type Genre = {
-	mal_id: number;
-	type: string;
+	id: number;
 	name: string;
-	url: string;
 };
 
-type Recommendation = {
-	entry: {
-		mal_id: number;
-		title: string;
-		images: {
-			webp: {
-				image_url: string;
-			};
-		};
-	};
-};
-
-type Character = {
-	character: {
-		mal_id: number;
-		name: string;
-		images: {
-			webp: {
-				image_url: string;
-			};
-		};
-	};
-	role: string;
-};
+type Recommendation = AnimeRecommendation;
+type Character = AnimeCharacter;
 
 export function AnimeDetails() {
 	const { id } = useParams<{ id: string }>();
@@ -72,44 +53,15 @@ export function AnimeDetails() {
 		return () => window.removeEventListener("scroll", handleScroll);
 	}, []);
 
-	const {
-		data: anime,
-		isLoading,
-		error,
-	} = useQuery({
+	const { data, isLoading, error } = useQuery({
 		queryKey: ["anime-details", id],
-		queryFn: async () => {
-			const res = await fetch(`https://api.jikan.moe/v4/anime/${id}/full`);
-			const json = await res.json();
-			if (!res.ok) throw new Error("Failed to fetch anime details.");
-			return json.data;
-		},
+		queryFn: () => getAnimeDetails(id!),
 		enabled: !!id,
 	});
 
-	const { data: recommendations } = useQuery({
-		queryKey: ["anime-recommendations", id],
-		queryFn: async () => {
-			const res = await fetch(
-				`https://api.jikan.moe/v4/anime/${id}/recommendations`,
-			);
-			const json = await res.json();
-			return json.data as Recommendation[];
-		},
-		enabled: !!id,
-	});
-
-	const { data: characters } = useQuery({
-		queryKey: ["anime-characters", id],
-		queryFn: async () => {
-			const res = await fetch(
-				`https://api.jikan.moe/v4/anime/${id}/characters`,
-			);
-			const json = await res.json();
-			return json.data as Character[];
-		},
-		enabled: !!id,
-	});
+	const anime = data?.anime;
+	const recommendations: Recommendation[] | undefined = data?.recommendations;
+	const characters: Character[] | undefined = data?.characters;
 
 	if (isLoading)
 		return (
@@ -118,7 +70,7 @@ export function AnimeDetails() {
 			</div>
 		);
 
-	if (error)
+	if (error || !anime)
 		return (
 			<div className="min-h-screen bg-gradient-to-br from-slate-900 via-red-900 to-slate-900 flex items-center justify-center">
 				<div className="text-center bg-red-500/20 backdrop-blur-sm border border-red-500/30 rounded-2xl p-8">
@@ -179,7 +131,7 @@ export function AnimeDetails() {
 						<div className="flex flex-wrap gap-3">
 							{anime.genres.map((genre: Genre, index: number) => (
 								<span
-									key={genre.mal_id}
+									key={genre.id}
 									className="bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 px-4 py-2 rounded-full text-sm font-semibold shadow-lg hover:shadow-purple-500/25 transition-all duration-300 transform hover:scale-105 cursor-pointer"
 									style={{ animationDelay: `${index * 100}ms` }}
 								>
@@ -246,7 +198,7 @@ export function AnimeDetails() {
 
 						{/* Enhanced Watch Button */}
 						<a
-							href={`https://myanimelist.net/anime/${anime.mal_id}`}
+							href={anime.url}
 							target="_blank"
 							rel="noopener noreferrer"
 							className="group inline-flex items-center justify-center gap-3 w-max bg-gradient-to-r from-purple-600 via-purple-700 to-pink-600 hover:from-purple-700 hover:via-purple-800 hover:to-pink-700 text-white font-bold py-4 px-8 rounded-2xl shadow-xl hover:shadow-purple-500/25 transition-all duration-300 transform hover:scale-105"
@@ -254,7 +206,7 @@ export function AnimeDetails() {
 							<span className="text-2xl transition-transform duration-300 group-hover:scale-110">
 								▶
 							</span>
-							<span className="text-lg">View on MyAnimeList</span>
+							<span className="text-lg">View on AniList</span>
 						</a>
 					</div>
 				</div>
@@ -350,7 +302,7 @@ export function AnimeDetails() {
 							>
 								{characters.slice(0, 12).map((char, index) => (
 									<div
-										key={char.character.mal_id}
+										key={char.character.id}
 										className="group bg-gradient-to-b from-slate-800/60 to-slate-900/60 backdrop-blur-sm border border-slate-700/50 rounded-2xl p-4 shadow-xl hover:shadow-2xl w-48 flex-shrink-0 transition-all duration-500 transform hover:scale-105 hover:-translate-y-2"
 										title={char.character.name}
 										style={{ animationDelay: `${index * 100}ms` }}
@@ -418,8 +370,8 @@ export function AnimeDetails() {
 							>
 								{recommendations.slice(0, 10).map((rec, index) => (
 									<div
-										key={rec.entry.mal_id}
-										onClick={() => navigate(`/anime/${rec.entry.mal_id}`)}
+										key={rec.entry.id}
+										onClick={() => navigate(`/anime/${rec.entry.id}`)}
 										className="group cursor-pointer bg-gradient-to-b from-slate-800/60 to-slate-900/60 backdrop-blur-sm border border-slate-700/50 rounded-2xl shadow-xl hover:shadow-2xl w-48 flex-shrink-0 transition-all duration-500 transform hover:scale-105 hover:-translate-y-2 overflow-hidden"
 										title={rec.entry.title}
 										style={{ animationDelay: `${index * 100}ms` }}
@@ -479,7 +431,7 @@ export function AnimeDetails() {
 							Share your thoughts about this anime
 						</p>
 					</div>
-					<Reviews animeId={anime.mal_id} />
+					<Reviews animeId={anime.id} />
 				</section>
 			</div>
 		</div>

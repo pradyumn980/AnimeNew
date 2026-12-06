@@ -4,6 +4,7 @@ import { Loader2, Minus, Package, Plus, ShoppingCart, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { useAuth } from "./lib/AuthContext";
+import { getAnimeImagesByMalIds } from "./services/animeApi";
 
 declare global {
 	interface Window {
@@ -13,19 +14,18 @@ declare global {
 
 const RAZORPAY_KEY_ID =
 	import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_REPLACE_ME";
-const JIKAN_BASE = "https://api.jikan.moe/v4";
 
-// Each product maps to a specific MAL anime ID for artwork
+// Each product maps to a specific MAL anime ID for artwork lookup via AniList
 interface Product {
 	id: string;
 	name: string;
 	price: number;
 	category: string;
-	jikanId: number; // MAL ID used to fetch real poster from Jikan
+	malId: number; // MAL ID used to fetch real poster via AniList
 	animeTitle: string; // anime the art comes from
 	description: string;
 	tag?: string;
-	image?: string; // populated at runtime from Jikan
+	image?: string; // populated at runtime
 }
 
 interface CartItem extends Product {
@@ -39,7 +39,7 @@ const PRODUCT_DEFS: Omit<Product, "image">[] = [
 		name: "Attack on Titan Poster",
 		price: 299,
 		category: "Posters",
-		jikanId: 16498,
+		malId: 16498,
 		animeTitle: "Shingeki no Kyojin",
 		description: "High-quality A2 glossy print, fade-resistant ink.",
 	},
@@ -48,7 +48,7 @@ const PRODUCT_DEFS: Omit<Product, "image">[] = [
 		name: "Demon Slayer Poster",
 		price: 299,
 		category: "Posters",
-		jikanId: 38000,
+		malId: 38000,
 		animeTitle: "Kimetsu no Yaiba",
 		description: "Vibrant art print perfect for any anime room.",
 		tag: "Popular",
@@ -58,7 +58,7 @@ const PRODUCT_DEFS: Omit<Product, "image">[] = [
 		name: "One Piece Wanted Poster",
 		price: 249,
 		category: "Posters",
-		jikanId: 21,
+		malId: 21,
 		animeTitle: "One Piece",
 		description: "Classic wanted-poster style, frame-ready.",
 	},
@@ -68,7 +68,7 @@ const PRODUCT_DEFS: Omit<Product, "image">[] = [
 		name: "Naruto Hokage Hoodie",
 		price: 899,
 		category: "Hoodies",
-		jikanId: 20,
+		malId: 20,
 		animeTitle: "Naruto",
 		description: "350 GSM fleece, embroidered logo, unisex fit.",
 	},
@@ -77,7 +77,7 @@ const PRODUCT_DEFS: Omit<Product, "image">[] = [
 		name: "Death Note Hoodie",
 		price: 899,
 		category: "Hoodies",
-		jikanId: 1535,
+		malId: 1535,
 		animeTitle: "Death Note",
 		description: "Minimal design, double-stitched hems, ultra-soft.",
 		tag: "Best Seller",
@@ -87,7 +87,7 @@ const PRODUCT_DEFS: Omit<Product, "image">[] = [
 		name: "My Hero Academia Hoodie",
 		price: 949,
 		category: "Hoodies",
-		jikanId: 31964,
+		malId: 31964,
 		animeTitle: "Boku no Hero Academia",
 		description: "Full-color print, kangaroo pocket, Plus Ultra!",
 	},
@@ -97,7 +97,7 @@ const PRODUCT_DEFS: Omit<Product, "image">[] = [
 		name: "Goku Super Saiyan Figure",
 		price: 1499,
 		category: "Figurines",
-		jikanId: 813,
+		malId: 813,
 		animeTitle: "Dragon Ball Z",
 		description: "18 cm PVC, hand-painted, display base included.",
 		tag: "Limited",
@@ -107,7 +107,7 @@ const PRODUCT_DEFS: Omit<Product, "image">[] = [
 		name: "Levi Ackerman Figure",
 		price: 1699,
 		category: "Figurines",
-		jikanId: 16498,
+		malId: 16498,
 		animeTitle: "Shingeki no Kyojin",
 		description: "20 cm poseable figure, interchangeable blades.",
 	},
@@ -116,7 +116,7 @@ const PRODUCT_DEFS: Omit<Product, "image">[] = [
 		name: "Zero Two Figure",
 		price: 1599,
 		category: "Figurines",
-		jikanId: 35849,
+		malId: 35849,
 		animeTitle: "Darling in the FranXX",
 		description: "Collector's edition, 22 cm, acrylic stand.",
 	},
@@ -134,31 +134,7 @@ function loadRazorpayScript(): Promise<boolean> {
 	});
 }
 
-// Jikan rate-limits to 3 req/s — fetch sequentially with small delay
-async function fetchJikanImages(
-	ids: number[],
-): Promise<Record<number, string>> {
-	const map: Record<number, string> = {};
-	const unique = [...new Set(ids)];
-	for (const id of unique) {
-		try {
-			const res = await fetch(`${JIKAN_BASE}/anime/${id}`);
-			if (!res.ok) continue;
-			const json = await res.json();
-			const img: string =
-				json.data?.images?.webp?.large_image_url ||
-				json.data?.images?.webp?.image_url ||
-				json.data?.images?.jpg?.large_image_url ||
-				"";
-			if (img) map[id] = img;
-		} catch {
-			// silently skip failed fetches
-		}
-		await new Promise((r) => setTimeout(r, 380)); // ~2.6 req/s stays under limit
-	}
-	return map;
-}
-
+// Fetch anime artwork in a single batch via AniList using MAL IDs
 const categories = ["All", "Posters", "Hoodies", "Figurines"];
 
 export default function Shop() {
@@ -172,21 +148,26 @@ export default function Shop() {
 	const [activeCategory, setActiveCategory] = useState("All");
 	const [payLoading, setPayLoading] = useState(false);
 
-	// Fetch real anime artwork from Jikan on mount
+	// Fetch real anime artwork from AniList on mount
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
 			setImagesLoading(true);
-			const ids = PRODUCT_DEFS.map((p) => p.jikanId);
-			const imageMap = await fetchJikanImages(ids);
-			if (!cancelled) {
-				setProducts(
-					PRODUCT_DEFS.map((p) => ({
-						...p,
-						image: imageMap[p.jikanId] ?? undefined,
-					})),
-				);
-				setImagesLoading(false);
+			try {
+				const ids = PRODUCT_DEFS.map((p) => p.malId);
+				const imageMap = await getAnimeImagesByMalIds(ids);
+				if (!cancelled) {
+					setProducts(
+						PRODUCT_DEFS.map((p) => ({
+							...p,
+							image: imageMap[p.malId] ?? undefined,
+						})),
+					);
+				}
+			} catch {
+				// silently skip failed fetches
+			} finally {
+				if (!cancelled) setImagesLoading(false);
 			}
 		})();
 		return () => {
@@ -340,7 +321,7 @@ export default function Shop() {
 						transition={{ delay: i * 0.07 }}
 						className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden flex flex-col hover:border-red-500/50 transition-all duration-300 group hover:shadow-xl hover:shadow-red-500/10"
 					>
-						{/* Poster image from Jikan */}
+						{/* Poster image from AniList */}
 						<div className="relative w-full h-56 overflow-hidden bg-gradient-to-br from-slate-800 to-slate-900 shrink-0">
 							{product.image ? (
 								<img

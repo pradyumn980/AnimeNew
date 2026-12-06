@@ -5,7 +5,7 @@ import User from "../models/User.js";
 import UserPreferences from "../models/UserPreferences.js";
 
 const router = express.Router();
-const JIKAN_BASE = "https://api.jikan.moe/v4";
+const ANILIST_GRAPHQL_URL = "https://graphql.anilist.co";
 
 // Lazy Gemini initialisation (same pattern as Razorpay to avoid dotenv timing issues)
 let _genAI = null;
@@ -14,39 +14,106 @@ const getGenAI = () => {
 	return _genAI;
 };
 
-// ─── Helper: search Jikan for a single anime title ────────────────────────────
-async function jikanSearch(title) {
-	try {
-		const res = await fetch(
-			`${JIKAN_BASE}/anime?q=${encodeURIComponent(title)}&limit=1&sfw=true`,
-		);
-		if (!res.ok) return null;
-		const json = await res.json();
-		const item = json.data?.[0];
-		if (!item) return null;
-		return {
-			mal_id: item.mal_id,
-			title: item.title,
-			title_english: item.title_english ?? item.title,
-			synopsis: item.synopsis ?? "",
-			score: item.score ?? null,
-			episodes: item.episodes ?? null,
-			status: item.status ?? "",
-			year: item.year ?? null,
-			genres: (item.genres ?? []).map((g) => g.name),
-			image:
-				item.images?.webp?.large_image_url ??
-				item.images?.webp?.image_url ??
-				null,
-			url: item.url ?? `https://myanimelist.net/anime/${item.mal_id}`,
-		};
-	} catch {
-		return null;
+function cleanSynopsis(description) {
+	if (!description) return "";
+	return description
+		.replace(/<br\s*\/?>/gi, "\n")
+		.replace(/<\/?[^>]+(>|$)/g, "")
+		.replace(/&quot;/g, '"')
+		.replace(/&amp;/g, "&")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&#039;|&apos;/g, "'")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim();
+}
+
+function formatStatus(status) {
+	switch (status) {
+		case "RELEASING":
+			return "Currently Airing";
+		case "FINISHED":
+			return "Finished Airing";
+		case "NOT_YET_RELEASED":
+			return "Not yet aired";
+		case "CANCELLED":
+			return "Cancelled";
+		case "HIATUS":
+			return "On Hiatus";
+		default:
+			return "";
 	}
 }
 
-// Small delay to avoid Jikan 3 req/s limit
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// ─── Helper: batch-search AniList for recommended anime titles ───────────────
+async function anilistSearchBatch(titles) {
+	if (!titles.length) return [];
+	try {
+		const varDefs = titles.map((_, i) => `$t${i}: String`).join(", ");
+		const fields = titles
+			.map(
+				(_, i) => `
+      a${i}: Page(page: 1, perPage: 1) {
+        media(search: $t${i}, type: ANIME, isAdult: false, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+          id
+          idMal
+          siteUrl
+          title { romaji english native }
+          description(asHtml: false)
+          averageScore
+          episodes
+          status
+          seasonYear
+          startDate { year }
+          genres
+          coverImage { extraLarge large }
+        }
+      }`,
+			)
+			.join("\n");
+
+		const query = `query (${varDefs}) { ${fields} }`;
+		const variables = Object.fromEntries(titles.map((t, i) => [`t${i}`, t]));
+
+		const res = await fetch(ANILIST_GRAPHQL_URL, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Accept: "application/json",
+			},
+			body: JSON.stringify({ query, variables }),
+		});
+
+		if (!res.ok) return titles.map(() => null);
+		const json = await res.json();
+		const data = json.data ?? {};
+
+		return titles.map((_, i) => {
+			const item = data[`a${i}`]?.media?.[0];
+			if (!item) return null;
+			return {
+				id: item.id,
+				mal_id: item.idMal ?? null,
+				title: item.title?.romaji ?? item.title?.english ?? item.title?.native,
+				title_english:
+					item.title?.english ?? item.title?.romaji ?? item.title?.native,
+				synopsis: cleanSynopsis(item.description),
+				score:
+					item.averageScore != null
+						? Number((item.averageScore / 10).toFixed(1))
+						: null,
+				episodes: item.episodes ?? null,
+				status: formatStatus(item.status),
+				year: item.seasonYear ?? item.startDate?.year ?? null,
+				genres: item.genres ?? [],
+				image: item.coverImage?.extraLarge ?? item.coverImage?.large ?? null,
+				url: item.siteUrl ?? `https://anilist.co/anime/${item.id}`,
+			};
+		});
+	} catch {
+		return titles.map(() => null);
+	}
+}
 
 // ─── POST /api/ai/recommend ──────────────────────────────────────────────────
 router.post("/recommend", isAuthenticated, async (req, res) => {
@@ -74,11 +141,9 @@ router.post("/recommend", isAuthenticated, async (req, res) => {
 		const { genres = [], mood = "", favoriteAnimes = [] } = req.body;
 
 		if (!genres.length && !favoriteAnimes.length) {
-			return res
-				.status(400)
-				.json({
-					message: "Please provide at least your favourite genres or anime.",
-				});
+			return res.status(400).json({
+				message: "Please provide at least your favourite genres or anime.",
+			});
 		}
 
 		// Persist preferences
@@ -100,14 +165,16 @@ Rules:
 1. Return ONLY valid JSON — no markdown, no backticks, no extra text.
 2. The JSON must be an array of exactly 8 objects with this shape:
    { "title": "exact MAL title", "reason": "2-sentence personalised reason why this matches their taste" }
-3. "title" must be the exact English title as listed on MyAnimeList.
+3. "title" must be the exact English or Romaji title as commonly listed on AniList / MyAnimeList.
 4. Do NOT recommend any anime the user has already mentioned.
 5. Mix well-known and hidden gems.
 6. Make the reasons feel warm, personal, and specific to their stated preferences.
 
 Respond with ONLY the JSON array.`;
 
-		const model = getGenAI().getGenerativeModel({ model: "gemini-3-flash-preview" });
+		const model = getGenAI().getGenerativeModel({
+			model: "gemini-3-flash-preview",
+		});
 		let result;
 		try {
 			result = await model.generateContent(prompt);
@@ -145,26 +212,27 @@ Respond with ONLY the JSON array.`;
 			});
 		}
 
-		// ── Enrich with Jikan data ───────────────────────────────────────────────
-		const enriched = [];
-		for (const rec of geminiRecs.slice(0, 8)) {
-			const jikanData = await jikanSearch(rec.title);
-			await sleep(380); // respect Jikan rate limit
-			enriched.push({
-				title: jikanData?.title ?? rec.title,
-				title_english: jikanData?.title_english ?? rec.title,
+		// ── Enrich with AniList data ─────────────────────────────────────────────
+		const topRecs = geminiRecs.slice(0, 8);
+		const aniResults = await anilistSearchBatch(topRecs.map((r) => r.title));
+		const enriched = topRecs.map((rec, i) => {
+			const aniData = aniResults[i];
+			return {
+				id: aniData?.id ?? null,
+				title: aniData?.title ?? rec.title,
+				title_english: aniData?.title_english ?? rec.title,
 				reason: rec.reason,
-				mal_id: jikanData?.mal_id ?? null,
-				synopsis: jikanData?.synopsis ?? "",
-				score: jikanData?.score ?? null,
-				episodes: jikanData?.episodes ?? null,
-				status: jikanData?.status ?? "",
-				year: jikanData?.year ?? null,
-				genres: jikanData?.genres ?? [],
-				image: jikanData?.image ?? null,
-				url: jikanData?.url ?? null,
-			});
-		}
+				mal_id: aniData?.mal_id ?? null,
+				synopsis: aniData?.synopsis ?? "",
+				score: aniData?.score ?? null,
+				episodes: aniData?.episodes ?? null,
+				status: aniData?.status ?? "",
+				year: aniData?.year ?? null,
+				genres: aniData?.genres ?? [],
+				image: aniData?.image ?? null,
+				url: aniData?.url ?? null,
+			};
+		});
 
 		// Cache recommendations on preferences doc
 		await UserPreferences.findOneAndUpdate(
@@ -294,12 +362,10 @@ router.post("/dev-grant-premium", isAuthenticated, async (req, res) => {
 			},
 		});
 	} catch (err) {
-		res
-			.status(500)
-			.json({
-				message: "Failed to update premium status.",
-				error: err.message,
-			});
+		res.status(500).json({
+			message: "Failed to update premium status.",
+			error: err.message,
+		});
 	}
 });
 

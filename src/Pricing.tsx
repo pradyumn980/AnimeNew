@@ -13,6 +13,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { useAuth } from "./lib/AuthContext";
+import { type AnimeItem, getAiringAnime } from "./services/animeApi";
 
 declare global {
 	interface Window {
@@ -22,15 +23,6 @@ declare global {
 
 const RAZORPAY_KEY_ID =
 	import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_REPLACE_ME";
-const JIKAN_BASE = "https://api.jikan.moe/v4";
-
-interface JikanAnime {
-	mal_id: number;
-	title: string;
-	images: { webp: { image_url: string; large_image_url: string } };
-	score: number;
-	genres: { name: string }[];
-}
 
 const premiumFeatures = [
 	{
@@ -108,11 +100,11 @@ function loadRazorpayScript(): Promise<boolean> {
 	});
 }
 
-// Live anime showcase strip fetched from Jikan
+// Live anime showcase strip fetched from AniList
 function AnimeShowcase({
 	animes,
 	loading,
-}: { animes: JikanAnime[]; loading: boolean }) {
+}: { animes: AnimeItem[]; loading: boolean }) {
 	if (loading) {
 		return (
 			<div className="flex justify-center gap-3 overflow-x-auto pb-2 mb-14 scrollbar-hide">
@@ -139,7 +131,7 @@ function AnimeShowcase({
 			<div className="flex gap-3 overflow-x-auto pb-3 justify-start md:justify-center scrollbar-hide">
 				{animes.map((anime, i) => (
 					<motion.div
-						key={anime.mal_id}
+						key={anime.id}
 						initial={{ opacity: 0, scale: 0.9 }}
 						animate={{ opacity: 1, scale: 1 }}
 						transition={{ delay: i * 0.05 + 0.35 }}
@@ -158,7 +150,7 @@ function AnimeShowcase({
 							<p className="text-white text-[10px] font-semibold line-clamp-2 leading-tight">
 								{anime.title}
 							</p>
-							{anime.score > 0 && (
+							{(anime.score ?? 0) > 0 && (
 								<span className="flex items-center gap-0.5 text-yellow-400 text-[10px] mt-0.5">
 									<Star className="w-2.5 h-2.5 fill-yellow-400" /> {anime.score}
 								</span>
@@ -187,20 +179,16 @@ function AnimeShowcase({
 export default function Pricing() {
 	const { user, refreshUser } = useAuth();
 	const [loading, setLoading] = useState<string | null>(null);
-	const [showcaseAnimes, setShowcaseAnimes] = useState<JikanAnime[]>([]);
+	const [showcaseAnimes, setShowcaseAnimes] = useState<AnimeItem[]>([]);
 	const [showcaseLoading, setShowcaseLoading] = useState(true);
 
-	// Fetch top currently-airing anime from Jikan for the showcase strip
+	// Fetch top currently-airing anime from AniList for the showcase strip
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
 			try {
-				const res = await fetch(
-					`${JIKAN_BASE}/top/anime?filter=airing&limit=12&page=1`,
-				);
-				if (!res.ok) return;
-				const json = await res.json();
-				if (!cancelled) setShowcaseAnimes(json.data ?? []);
+				const list = await getAiringAnime(12, 1);
+				if (!cancelled) setShowcaseAnimes(list);
 			} catch {
 				// silently ignore
 			} finally {

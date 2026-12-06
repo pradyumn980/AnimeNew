@@ -8,6 +8,7 @@ import {
 	X,
 } from "lucide-react";
 import { useState } from "react";
+import { searchAnime } from "../services/animeApi";
 
 interface Props {
 	initialPrefs?: { genres: string[]; mood: string; favoriteAnimes: string[] };
@@ -88,15 +89,12 @@ export default function TasteQuizModal({
 			prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g],
 		);
 
-	const searchJikan = async (query: string, idx: number) => {
+	const searchAnimeTitles = async (query: string, idx: number) => {
 		if (!query.trim()) return;
 		setSearchLoading(idx);
 		try {
-			const res = await fetch(
-				`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=5&sfw=true`,
-			);
-			const json = await res.json();
-			const titles = (json.data ?? []).map((a: { title: string }) => a.title);
+			const results = await searchAnime({ query, perPage: 5 });
+			const titles = results.map((a) => a.title);
 			setSuggestions({ idx, list: titles });
 		} catch {
 			// ignore
@@ -260,7 +258,7 @@ export default function TasteQuizModal({
 											/>
 											<button
 												type="button"
-												onClick={() => searchJikan(animeInput[idx], idx)}
+												onClick={() => searchAnimeTitles(animeInput[idx], idx)}
 												disabled={
 													!animeInput[idx].trim() || searchLoading === idx
 												}

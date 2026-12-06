@@ -12,34 +12,10 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom"; // Ensure Link is imported
 import Loader from "./components/ui/Loader";
+import { type AnimeItem, searchAnime as searchAnimeApi } from "./services/animeApi";
 
 // Types
-type Anime = {
-	mal_id: number;
-	title: string;
-	type: string;
-	episodes: number;
-	duration: string;
-	url: string;
-	images: {
-		webp: {
-			image_url: string;
-			large_image_url: string;
-		};
-	};
-	synopsis: string;
-	score: number;
-	year: number;
-	status: string;
-	genres?: Array<{
-		mal_id: number;
-		name: string;
-	}>;
-	studios?: Array<{
-		mal_id: number;
-		name: string;
-	}>;
-};
+type Anime = AnimeItem;
 
 type FormValue = {
 	search: string;
@@ -88,7 +64,7 @@ function AnimeCard({
 				{/* Watch Button - Similar to Home.tsx */}
 				<div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-4 z-20">
 					<Link
-						to={`/anime/${anime.mal_id}`}
+						to={`/anime/${anime.id}`}
 						className="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg font-semibold transition-colors duration-300 flex items-center gap-2 text-sm"
 					>
 						<Play className="w-4 h-4" />
@@ -106,7 +82,7 @@ function AnimeCard({
 			<div className="relative p-3 space-y-2">
 				{/* Title with Glow Effect */}
 				<Link
-					to={`/anime/${anime.mal_id}`}
+					to={`/anime/${anime.id}`}
 					className="text-base font-semibold line-clamp-2 text-white group-hover:text-red-400 transition-colors duration-300 hover:underline"
 				>
 					{anime.title}
@@ -222,7 +198,7 @@ function AnimeList({
 			<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
 				{animeList.map((anime) => (
 					<AnimeCard
-						key={anime.mal_id}
+						key={anime.id}
 						anime={anime}
 						onViewDetails={onViewDetails}
 					/>
@@ -247,7 +223,10 @@ export default function Anime() {
 	const [animeList, setAnimeList] = useState<Anime[]>(() => {
 		try {
 			const stored = localStorage.getItem("animeSearchResults");
-			return stored ? JSON.parse(stored) : [];
+			const parsed = stored ? JSON.parse(stored) : [];
+			return Array.isArray(parsed)
+				? parsed.filter((item) => typeof item?.id === "number")
+				: [];
 		} catch {
 			return [];
 		}
@@ -255,7 +234,11 @@ export default function Anime() {
 	const [hasSearched, setHasSearched] = useState(() => {
 		try {
 			const stored = localStorage.getItem("animeSearchResults");
-			return stored && JSON.parse(stored).length > 0;
+			const parsed = stored ? JSON.parse(stored) : [];
+			return (
+				Array.isArray(parsed) &&
+				parsed.some((item) => typeof item?.id === "number")
+			);
 		} catch {
 			return false;
 		}
@@ -287,46 +270,12 @@ export default function Anime() {
 		updateSearchHistory(search);
 
 		try {
-			// Build API URL
-			let apiUrl = `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(search)}&limit=25`;
-
-			if (searchParams.type) {
-				apiUrl += `&type=${searchParams.type}`;
-			}
-
-			if (searchParams.status) {
-				apiUrl += `&status=${searchParams.status}`;
-			}
-
-			const response = await fetch(apiUrl);
-
-			if (!response.ok) {
-				throw new Error("Failed to fetch anime data");
-			}
-
-			const data = await response.json();
-
-			// Transform the data to match our Anime type
-			const transformedData: Anime[] = data.data.map((item: any) => ({
-				mal_id: item.mal_id,
-				title: item.title,
-				type: item.type,
-				episodes: item.episodes,
-				duration: item.duration,
-				url: item.url,
-				images: {
-					webp: {
-						image_url: item.images.webp.image_url,
-						large_image_url: item.images.webp.large_image_url,
-					},
-				},
-				synopsis: item.synopsis,
-				score: item.score,
-				year: item.year,
-				status: item.status,
-				genres: item.genres,
-				studios: item.studios,
-			}));
+			const transformedData = await searchAnimeApi({
+				query: search,
+				type: searchParams.type || undefined,
+				status: searchParams.status || undefined,
+				perPage: 25,
+			});
 
 			setAnimeList(transformedData);
 			// Persist results and params
@@ -368,7 +317,7 @@ export default function Anime() {
 	// This function is still useful if you have other ways to view details,
 	// but for the Play button, we'll use Link directly.
 	const handleViewDetails = (anime: Anime) => {
-		navigate(`/anime/${anime.mal_id}`);
+		navigate(`/anime/${anime.id}`);
 	};
 
 	const handleBackToSearch = () => {
