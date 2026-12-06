@@ -61,6 +61,9 @@ export function AnimeDetails() {
 					<div className="text-white text-xl font-semibold">
 						Error loading anime details
 					</div>
+					{error instanceof Error && (
+						<p className="text-red-200/80 text-sm mt-2">{error.message}</p>
+					)}
 				</div>
 			</div>
 		);

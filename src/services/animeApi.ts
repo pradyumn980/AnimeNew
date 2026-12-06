@@ -623,65 +623,81 @@ export async function getAnimeDetails(
 	}
 
 	const query = `
-    query ($id: Int) {
-      Media(id: $id, type: ANIME) {
-        ${MEDIA_CARD_FIELDS}
-        bannerImage
-        favourites
-        trailer {
-          id
-          site
-        }
-        rankings {
-          rank
-          type
-          allTime
-        }
-        characters(sort: [ROLE, RELEVANCE], page: 1, perPage: 12) {
-          edges {
-            role
-            node {
-              id
-              name {
-                full
-              }
-              image {
-                large
-                medium
-              }
+    fragment AnimeDetailsFields on Media {
+      ${MEDIA_CARD_FIELDS}
+      bannerImage
+      favourites
+      trailer {
+        id
+        site
+      }
+      rankings {
+        rank
+        type
+        allTime
+      }
+      characters(sort: [ROLE, RELEVANCE], page: 1, perPage: 12) {
+        edges {
+          role
+          node {
+            id
+            name {
+              full
+            }
+            image {
+              large
+              medium
             }
           }
         }
-        recommendations(sort: RATING_DESC, page: 1, perPage: 10) {
-          nodes {
-            mediaRecommendation {
-              id
-              title {
-                romaji
-                english
-              }
-              coverImage {
-                large
-                medium
-              }
+      }
+      recommendations(sort: RATING_DESC, page: 1, perPage: 10) {
+        nodes {
+          mediaRecommendation {
+            id
+            title {
+              romaji
+              english
+            }
+            coverImage {
+              large
+              medium
             }
           }
         }
       }
     }
+
+    query ($id: Int) {
+      byId: Page(page: 1, perPage: 1) {
+        media(id: $id, type: ANIME) {
+          ...AnimeDetailsFields
+        }
+      }
+      byMal: Page(page: 1, perPage: 1) {
+        media(idMal: $id, type: ANIME) {
+          ...AnimeDetailsFields
+        }
+      }
+    }
   `;
 
-	const data = await anilistFetch<{ Media: AniListMedia | null }>(query, {
+	const data = await anilistFetch<{
+		byId: { media: AniListMedia[] };
+		byMal: { media: AniListMedia[] };
+	}>(query, {
 		id: numericId,
 	});
 
-	if (!data.Media) {
+	const media = data.byId?.media?.[0] ?? data.byMal?.media?.[0] ?? null;
+
+	if (!media) {
 		throw new Error("Anime not found.");
 	}
 
-	const anime = mapMediaToAnime(data.Media);
+	const anime = mapMediaToAnime(media);
 
-	const characters: AnimeCharacter[] = (data.Media.characters?.edges ?? []).map(
+	const characters: AnimeCharacter[] = (media.characters?.edges ?? []).map(
 		(edge) => ({
 			character: {
 				id: edge.node.id,
@@ -702,7 +718,7 @@ export async function getAnimeDetails(
 	);
 
 	const recommendations: AnimeRecommendation[] = (
-		data.Media.recommendations?.nodes ?? []
+		media.recommendations?.nodes ?? []
 	).flatMap((n) => {
 		const rec = n.mediaRecommendation;
 		if (!rec) return [];
