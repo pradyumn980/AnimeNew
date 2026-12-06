@@ -7,29 +7,11 @@ import { Star } from "lucide-react";
 import Loader from "./components/ui/Loader";
 import {
 	type AnimeCharacter,
+	type AnimeGenre,
 	type AnimeRecommendation,
+	formatAnimeDate,
 	getAnimeDetails,
 } from "./services/animeApi";
-
-function formatDate(dateStr: string | null): string {
-	if (!dateStr) return "Unknown";
-	const date = new Date(dateStr);
-	if (isNaN(date.getTime())) return "Unknown";
-	return date.toLocaleDateString("en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-	});
-}
-
-// Types
-type Genre = {
-	id: number;
-	name: string;
-};
-
-type Recommendation = AnimeRecommendation;
-type Character = AnimeCharacter;
 
 export function AnimeDetails() {
 	const { id } = useParams<{ id: string }>();
@@ -60,8 +42,9 @@ export function AnimeDetails() {
 	});
 
 	const anime = data?.anime;
-	const recommendations: Recommendation[] | undefined = data?.recommendations;
-	const characters: Character[] | undefined = data?.characters;
+	const recommendations: AnimeRecommendation[] | undefined =
+		data?.recommendations;
+	const characters: AnimeCharacter[] | undefined = data?.characters;
 
 	if (isLoading)
 		return (
@@ -129,7 +112,7 @@ export function AnimeDetails() {
 
 						{/* Enhanced Genres */}
 						<div className="flex flex-wrap gap-3">
-							{anime.genres.map((genre: Genre, index: number) => (
+							{anime.genres.map((genre: AnimeGenre, index: number) => (
 								<span
 									key={genre.id}
 									className="bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 px-4 py-2 rounded-full text-sm font-semibold shadow-lg hover:shadow-purple-500/25 transition-all duration-300 transform hover:scale-105 cursor-pointer"
@@ -231,7 +214,7 @@ export function AnimeDetails() {
 							{
 								label: "Aired",
 								value: anime.aired
-									? `${formatDate(anime.aired.from)} - ${formatDate(anime.aired.to)}`
+									? `${formatAnimeDate(anime.aired.from)} - ${formatAnimeDate(anime.aired.to)}`
 									: "Unknown",
 								icon: "📅",
 							},

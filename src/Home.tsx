@@ -23,7 +23,11 @@ import {
 	Star,
 } from "lucide-react";
 import Loader from "./components/ui/Loader";
-import { getTrendingAnime } from "./services/animeApi";
+import {
+	formatAnimeScore,
+	formatAnimeYear,
+	getTrendingAnime,
+} from "./services/animeApi";
 
 import {
 	Card,
@@ -114,15 +118,6 @@ export function Home() {
 		setLoadedImages((prev) => new Set([...prev, animeId]));
 	};
 
-	const formatScore = (score: number | null) => {
-		return score ? score.toFixed(1) : "N/A";
-	};
-
-	const formatYear = (aired: { from?: string | null }) => {
-		if (!aired?.from) return "TBA";
-		return new Date(aired.from).getFullYear();
-	};
-
 	if (isLoading) {
 		return (
 			<div className="fixed inset-0 bg-gradient-to-b from-black via-[#0f172a] to-[#1f2937] flex items-center justify-center z-50">
@@ -180,12 +175,12 @@ export function Home() {
 										<div className="flex items-center gap-1 text-yellow-400">
 											<Star className="w-3 h-3 sm:w-4 sm:h-4 fill-current" />
 											<span className="font-semibold">
-												{formatScore(anime.score)}
+												{formatAnimeScore(anime.score)}
 											</span>
 										</div>
 										<div className="flex items-center gap-1 text-gray-300">
 											<Calendar className="w-3 h-3 sm:w-4 sm:h-4" />
-											<span>{formatYear(anime.aired)}</span>
+											<span>{formatAnimeYear(anime.aired)}</span>
 										</div>
 									</div>
 
@@ -402,7 +397,7 @@ export function Home() {
 								{anime.score && (
 									<div className="absolute top-3 right-3 bg-black/70 backdrop-blur-sm text-yellow-400 px-2 py-1 rounded-lg text-sm font-semibold flex items-center gap-1">
 										<Star className="w-3 h-3 fill-current" />
-										{formatScore(anime.score)}
+										{formatAnimeScore(anime.score)}
 									</div>
 								)}
 							</div>
@@ -427,7 +422,7 @@ export function Home() {
 									</span>
 									<span className="flex items-center gap-1">
 										<Calendar className="w-3 h-3" />
-										{formatYear(anime.aired)}
+										{formatAnimeYear(anime.aired)}
 									</span>
 								</CardDescription>
 							</CardHeader>

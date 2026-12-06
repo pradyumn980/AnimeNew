@@ -4,7 +4,11 @@ import { Loader2, Minus, Package, Plus, ShoppingCart, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { useAuth } from "./lib/AuthContext";
-import { getAnimeImagesByMalIds } from "./services/animeApi";
+import {
+	SHOP_PRODUCTS,
+	type ShopProduct,
+	fetchShopProducts,
+} from "./services/animeApi";
 
 declare global {
 	interface Window {
@@ -15,112 +19,11 @@ declare global {
 const RAZORPAY_KEY_ID =
 	import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_REPLACE_ME";
 
-// Each product maps to a specific MAL anime ID for artwork lookup via AniList
-interface Product {
-	id: string;
-	name: string;
-	price: number;
-	category: string;
-	malId: number; // MAL ID used to fetch real poster via AniList
-	animeTitle: string; // anime the art comes from
-	description: string;
-	tag?: string;
-	image?: string; // populated at runtime
-}
+type Product = ShopProduct;
 
 interface CartItem extends Product {
 	qty: number;
 }
-
-const PRODUCT_DEFS: Omit<Product, "image">[] = [
-	// Posters
-	{
-		id: "poster-1",
-		name: "Attack on Titan Poster",
-		price: 299,
-		category: "Posters",
-		malId: 16498,
-		animeTitle: "Shingeki no Kyojin",
-		description: "High-quality A2 glossy print, fade-resistant ink.",
-	},
-	{
-		id: "poster-2",
-		name: "Demon Slayer Poster",
-		price: 299,
-		category: "Posters",
-		malId: 38000,
-		animeTitle: "Kimetsu no Yaiba",
-		description: "Vibrant art print perfect for any anime room.",
-		tag: "Popular",
-	},
-	{
-		id: "poster-3",
-		name: "One Piece Wanted Poster",
-		price: 249,
-		category: "Posters",
-		malId: 21,
-		animeTitle: "One Piece",
-		description: "Classic wanted-poster style, frame-ready.",
-	},
-	// Hoodies
-	{
-		id: "hoodie-1",
-		name: "Naruto Hokage Hoodie",
-		price: 899,
-		category: "Hoodies",
-		malId: 20,
-		animeTitle: "Naruto",
-		description: "350 GSM fleece, embroidered logo, unisex fit.",
-	},
-	{
-		id: "hoodie-2",
-		name: "Death Note Hoodie",
-		price: 899,
-		category: "Hoodies",
-		malId: 1535,
-		animeTitle: "Death Note",
-		description: "Minimal design, double-stitched hems, ultra-soft.",
-		tag: "Best Seller",
-	},
-	{
-		id: "hoodie-3",
-		name: "My Hero Academia Hoodie",
-		price: 949,
-		category: "Hoodies",
-		malId: 31964,
-		animeTitle: "Boku no Hero Academia",
-		description: "Full-color print, kangaroo pocket, Plus Ultra!",
-	},
-	// Figurines
-	{
-		id: "fig-1",
-		name: "Goku Super Saiyan Figure",
-		price: 1499,
-		category: "Figurines",
-		malId: 813,
-		animeTitle: "Dragon Ball Z",
-		description: "18 cm PVC, hand-painted, display base included.",
-		tag: "Limited",
-	},
-	{
-		id: "fig-2",
-		name: "Levi Ackerman Figure",
-		price: 1699,
-		category: "Figurines",
-		malId: 16498,
-		animeTitle: "Shingeki no Kyojin",
-		description: "20 cm poseable figure, interchangeable blades.",
-	},
-	{
-		id: "fig-3",
-		name: "Zero Two Figure",
-		price: 1599,
-		category: "Figurines",
-		malId: 35849,
-		animeTitle: "Darling in the FranXX",
-		description: "Collector's edition, 22 cm, acrylic stand.",
-	},
-];
 
 function loadRazorpayScript(): Promise<boolean> {
 	return new Promise((resolve) => {
@@ -140,7 +43,7 @@ const categories = ["All", "Posters", "Hoodies", "Figurines"];
 export default function Shop() {
 	const { user } = useAuth();
 	const [products, setProducts] = useState<Product[]>(
-		PRODUCT_DEFS.map((p) => ({ ...p, image: undefined })),
+		SHOP_PRODUCTS.map((p) => ({ ...p, image: undefined })),
 	);
 	const [imagesLoading, setImagesLoading] = useState(true);
 	const [cart, setCart] = useState<CartItem[]>([]);
@@ -148,21 +51,15 @@ export default function Shop() {
 	const [activeCategory, setActiveCategory] = useState("All");
 	const [payLoading, setPayLoading] = useState(false);
 
-	// Fetch real anime artwork from AniList on mount
+	// Fetch real anime artwork from AniList via animeApi on mount
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
 			setImagesLoading(true);
 			try {
-				const ids = PRODUCT_DEFS.map((p) => p.malId);
-				const imageMap = await getAnimeImagesByMalIds(ids);
+				const hydrated = await fetchShopProducts();
 				if (!cancelled) {
-					setProducts(
-						PRODUCT_DEFS.map((p) => ({
-							...p,
-							image: imageMap[p.malId] ?? undefined,
-						})),
-					);
+					setProducts(hydrated);
 				}
 			} catch {
 				// silently skip failed fetches

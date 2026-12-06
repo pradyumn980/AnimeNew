@@ -14,22 +14,9 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import TasteQuizModal from "./components/TasteQuizModal";
 import { useAuth } from "./lib/AuthContext";
+import type { AiRecommendation } from "./services/animeApi";
 
-interface Recommendation {
-	id?: number | null;
-	title: string;
-	title_english: string;
-	reason: string;
-	mal_id: number | null;
-	synopsis: string;
-	score: number | null;
-	episodes: number | null;
-	status: string;
-	year: number | null;
-	genres: string[];
-	image: string | null;
-	url: string | null;
-}
+type Recommendation = AiRecommendation;
 
 interface SavedPrefs {
 	favoriteGenres: string[];

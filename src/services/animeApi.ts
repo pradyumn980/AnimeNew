@@ -1,5 +1,15 @@
 const ANILIST_GRAPHQL_URL = "https://graphql.anilist.co";
 
+export interface AnimeGenre {
+	id: number;
+	name: string;
+}
+
+export interface AnimeStudio {
+	id: number;
+	name: string;
+}
+
 export interface AnimeItem {
 	id: number;
 	mal_id: number | null;
@@ -31,9 +41,162 @@ export interface AnimeItem {
 	trailer: {
 		youtube_id: string | null;
 	} | null;
-	genres: Array<{ id: number; name: string }>;
-	studios: Array<{ id: number; name: string }>;
+	genres: AnimeGenre[];
+	studios: AnimeStudio[];
 }
+
+export interface AiRecommendation {
+	id?: number | null;
+	title: string;
+	title_english: string;
+	reason: string;
+	mal_id: number | null;
+	synopsis: string;
+	score: number | null;
+	episodes: number | null;
+	status: string;
+	year: number | null;
+	genres: string[];
+	image: string | null;
+	url: string | null;
+}
+
+export interface ShopProduct {
+	id: string;
+	name: string;
+	price: number;
+	category: string;
+	malId: number;
+	animeTitle: string;
+	description: string;
+	tag?: string;
+	image?: string;
+}
+
+export const SHOP_PRODUCTS: Omit<ShopProduct, "image">[] = [
+	{
+		id: "poster-1",
+		name: "Attack on Titan Poster",
+		price: 299,
+		category: "Posters",
+		malId: 16498,
+		animeTitle: "Shingeki no Kyojin",
+		description: "High-quality A2 glossy print, fade-resistant ink.",
+	},
+	{
+		id: "poster-2",
+		name: "Demon Slayer Poster",
+		price: 299,
+		category: "Posters",
+		malId: 38000,
+		animeTitle: "Kimetsu no Yaiba",
+		description: "Vibrant art print perfect for any anime room.",
+		tag: "Popular",
+	},
+	{
+		id: "poster-3",
+		name: "One Piece Wanted Poster",
+		price: 249,
+		category: "Posters",
+		malId: 21,
+		animeTitle: "One Piece",
+		description: "Classic wanted-poster style, frame-ready.",
+	},
+	{
+		id: "hoodie-1",
+		name: "Naruto Hokage Hoodie",
+		price: 899,
+		category: "Hoodies",
+		malId: 20,
+		animeTitle: "Naruto",
+		description: "350 GSM fleece, embroidered logo, unisex fit.",
+	},
+	{
+		id: "hoodie-2",
+		name: "Death Note Hoodie",
+		price: 899,
+		category: "Hoodies",
+		malId: 1535,
+		animeTitle: "Death Note",
+		description: "Minimal design, double-stitched hems, ultra-soft.",
+		tag: "Best Seller",
+	},
+	{
+		id: "hoodie-3",
+		name: "My Hero Academia Hoodie",
+		price: 949,
+		category: "Hoodies",
+		malId: 31964,
+		animeTitle: "Boku no Hero Academia",
+		description: "Full-color print, kangaroo pocket, Plus Ultra!",
+	},
+	{
+		id: "fig-1",
+		name: "Goku Super Saiyan Figure",
+		price: 1499,
+		category: "Figurines",
+		malId: 813,
+		animeTitle: "Dragon Ball Z",
+		description: "18 cm PVC, hand-painted, display base included.",
+		tag: "Limited",
+	},
+	{
+		id: "fig-2",
+		name: "Levi Ackerman Figure",
+		price: 1699,
+		category: "Figurines",
+		malId: 16498,
+		animeTitle: "Shingeki no Kyojin",
+		description: "20 cm poseable figure, interchangeable blades.",
+	},
+	{
+		id: "fig-3",
+		name: "Zero Two Figure",
+		price: 1599,
+		category: "Figurines",
+		malId: 35849,
+		animeTitle: "Darling in the FranXX",
+		description: "Collector's edition, 22 cm, acrylic stand.",
+	},
+];
+
+export const ANIME_GENRE_OPTIONS = [
+	"Action",
+	"Adventure",
+	"Comedy",
+	"Drama",
+	"Fantasy",
+	"Horror",
+	"Mystery",
+	"Romance",
+	"Sci-Fi",
+	"Slice of Life",
+	"Sports",
+	"Supernatural",
+	"Thriller",
+	"Psychological",
+	"Mecha",
+	"Historical",
+	"Music",
+	"Isekai",
+	"Shounen",
+	"Seinen",
+];
+
+export const ANIME_TYPE_OPTIONS = [
+	{ value: "", label: "All Types" },
+	{ value: "tv", label: "TV Series" },
+	{ value: "movie", label: "Movies" },
+	{ value: "ova", label: "OVA" },
+	{ value: "special", label: "Specials" },
+];
+
+export const ANIME_STATUS_OPTIONS = [
+	{ value: "", label: "All Status" },
+	{ value: "airing", label: "Currently Airing" },
+	{ value: "complete", label: "Completed" },
+	{ value: "upcoming", label: "Coming Soon" },
+];
 
 export interface AnimeCharacter {
 	character: {
@@ -610,4 +773,43 @@ export async function getAnimeImagesByMalIds(
 		}
 	}
 	return map;
+}
+
+export async function searchAnimeTitles(
+	query: string,
+	limit = 5,
+): Promise<string[]> {
+	const results = await searchAnime({ query, perPage: limit });
+	return results.map((a) => a.title);
+}
+
+export async function fetchShopProducts(): Promise<ShopProduct[]> {
+	const ids = SHOP_PRODUCTS.map((p) => p.malId);
+	const imageMap = await getAnimeImagesByMalIds(ids);
+	return SHOP_PRODUCTS.map((p) => ({
+		...p,
+		image: imageMap[p.malId] ?? undefined,
+	}));
+}
+
+export function formatAnimeDate(dateStr: string | null): string {
+	if (!dateStr) return "Unknown";
+	const date = new Date(dateStr);
+	if (Number.isNaN(date.getTime())) return "Unknown";
+	return date.toLocaleDateString("en-US", {
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+	});
+}
+
+export function formatAnimeScore(score: number | null): string {
+	return score ? score.toFixed(1) : "N/A";
+}
+
+export function formatAnimeYear(aired?: { from?: string | null }):
+	| string
+	| number {
+	if (!aired?.from) return "TBA";
+	return new Date(aired.from).getFullYear();
 }

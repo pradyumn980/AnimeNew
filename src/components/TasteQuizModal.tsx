@@ -8,7 +8,7 @@ import {
 	X,
 } from "lucide-react";
 import { useState } from "react";
-import { searchAnime } from "../services/animeApi";
+import { ANIME_GENRE_OPTIONS, searchAnimeTitles } from "../services/animeApi";
 
 interface Props {
 	initialPrefs?: { genres: string[]; mood: string; favoriteAnimes: string[] };
@@ -19,29 +19,6 @@ interface Props {
 	}) => void;
 	onClose: () => void;
 }
-
-const GENRE_OPTIONS = [
-	"Action",
-	"Adventure",
-	"Comedy",
-	"Drama",
-	"Fantasy",
-	"Horror",
-	"Mystery",
-	"Romance",
-	"Sci-Fi",
-	"Slice of Life",
-	"Sports",
-	"Supernatural",
-	"Thriller",
-	"Psychological",
-	"Mecha",
-	"Historical",
-	"Music",
-	"Isekai",
-	"Shounen",
-	"Seinen",
-];
 
 const MOOD_OPTIONS = [
 	{ label: "😂 Make me laugh", value: "comedy and lighthearted fun" },
@@ -89,12 +66,11 @@ export default function TasteQuizModal({
 			prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g],
 		);
 
-	const searchAnimeTitles = async (query: string, idx: number) => {
+	const searchTitles = async (query: string, idx: number) => {
 		if (!query.trim()) return;
 		setSearchLoading(idx);
 		try {
-			const results = await searchAnime({ query, perPage: 5 });
-			const titles = results.map((a) => a.title);
+			const titles = await searchAnimeTitles(query, 5);
 			setSuggestions({ idx, list: titles });
 		} catch {
 			// ignore
@@ -185,7 +161,7 @@ export default function TasteQuizModal({
 								exit={{ opacity: 0, x: -20 }}
 								className="flex flex-wrap gap-2"
 							>
-								{GENRE_OPTIONS.map((g) => (
+								{ANIME_GENRE_OPTIONS.map((g) => (
 									<button
 										key={g}
 										type="button"
@@ -258,7 +234,7 @@ export default function TasteQuizModal({
 											/>
 											<button
 												type="button"
-												onClick={() => searchAnimeTitles(animeInput[idx], idx)}
+												onClick={() => searchTitles(animeInput[idx], idx)}
 												disabled={
 													!animeInput[idx].trim() || searchLoading === idx
 												}

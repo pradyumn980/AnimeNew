@@ -12,9 +12,13 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom"; // Ensure Link is imported
 import Loader from "./components/ui/Loader";
-import { type AnimeItem, searchAnime as searchAnimeApi } from "./services/animeApi";
+import {
+	ANIME_STATUS_OPTIONS,
+	ANIME_TYPE_OPTIONS,
+	type AnimeItem,
+	searchAnime as searchAnimeApi,
+} from "./services/animeApi";
 
-// Types
 type Anime = AnimeItem;
 
 type FormValue = {
@@ -388,11 +392,11 @@ export default function Anime() {
 									setSearchParams((prev) => ({ ...prev, type: e.target.value }))
 								}
 							>
-								<option value="">All Types</option>
-								<option value="tv">TV Series</option>
-								<option value="movie">Movies</option>
-								<option value="ova">OVA</option>
-								<option value="special">Specials</option>
+								{ANIME_TYPE_OPTIONS.map((opt) => (
+									<option key={opt.value} value={opt.value}>
+										{opt.label}
+									</option>
+								))}
 							</select>
 							<select
 								className="h-10 bg-slate-700/50 border-2 border-slate-600/50 text-white px-3 rounded-xl focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all duration-300 backdrop-blur-sm text-sm"
@@ -404,10 +408,11 @@ export default function Anime() {
 									}))
 								}
 							>
-								<option value="">All Status</option>
-								<option value="airing">Currently Airing</option>
-								<option value="complete">Completed</option>
-								<option value="upcoming">Coming Soon</option>
+								{ANIME_STATUS_OPTIONS.map((opt) => (
+									<option key={opt.value} value={opt.value}>
+										{opt.label}
+									</option>
+								))}
 							</select>
 						</div>
 						{/* Search Button */}
